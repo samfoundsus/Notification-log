@@ -1,5 +1,6 @@
 package com.example.ui.settings
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -52,16 +54,15 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.repository.AutoDeleteOption
 import com.example.data.repository.ThemeOption
 import com.example.ui.components.GroupPosition
-import com.example.ui.components.toCardShape
+import com.example.ui.components.rememberExpressiveCardShape
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -115,7 +116,7 @@ fun SettingsScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
                         color = colorScheme.onSurface
                     )
                 },
@@ -309,7 +310,7 @@ fun SettingsScreen(
             title = {
                 Text(
                     text = stringResource(R.string.settings_clear_all_dialog_title),
-                    style = MaterialTheme.typography.headlineSmall
+                    style = MaterialTheme.typography.headlineSmallEmphasized
                 )
             },
             text = {
@@ -347,6 +348,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsSectionHeader(
     text: String,
@@ -354,12 +356,13 @@ private fun SettingsSectionHeader(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+        style = MaterialTheme.typography.labelLargeEmphasized,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsRowCard(
     title: String,
@@ -370,15 +373,23 @@ private fun SettingsRowCard(
     modifier: Modifier = Modifier,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    val shape = remember(groupPosition) { groupPosition.toCardShape() }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val shape = rememberExpressiveCardShape(
+        groupPosition = groupPosition,
+        expanded = false,
+        pressed = isPressed && onClick != null
+    )
 
-    val containerColor = if (isPressed) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
+    val containerColor by animateColorAsState(
+        targetValue = if (isPressed && onClick != null) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "settings_row_container_color"
+    )
 
     Surface(
         modifier = modifier
@@ -429,6 +440,7 @@ private fun SettingsRowCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> OptionSelectionDialog(
     title: String,
@@ -448,7 +460,7 @@ private fun <T> OptionSelectionDialog(
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmallEmphasized
             )
         },
         text = {

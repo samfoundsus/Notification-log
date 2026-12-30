@@ -1,13 +1,19 @@
 package com.example.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -32,11 +39,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -50,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -61,15 +71,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -82,12 +93,16 @@ import com.example.service.NotificationCaptureService
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GroupPosition
 import com.example.ui.components.NotificationCard
-import com.example.ui.components.toCardShape
+import com.example.ui.components.rememberExpressiveCardShape
 import com.example.util.AppIconProvider
 import com.example.util.TimeFormatUtil
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalFoundationApi::class,
+    ExperimentalMaterial3ExpressiveApi::class
+)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -130,6 +145,19 @@ fun HomeScreen(
         rememberTopAppBarState()
     )
 
+    val isInitialLoading by remember(lazyPagingItems) {
+        derivedStateOf {
+            lazyPagingItems.loadState.refresh is LoadState.Loading &&
+                lazyPagingItems.itemCount == 0
+        }
+    }
+
+    val isAppending by remember(lazyPagingItems) {
+        derivedStateOf {
+            lazyPagingItems.loadState.append is LoadState.Loading
+        }
+    }
+
     val isEmptyState by remember(lazyPagingItems) {
         derivedStateOf {
             lazyPagingItems.loadState.refresh is LoadState.NotLoading &&
@@ -157,7 +185,7 @@ fun HomeScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 },
@@ -215,7 +243,20 @@ fun HomeScreen(
                 }
             }
 
-            if (isEmptyState) {
+            if (isInitialLoading) {
+                item(key = "loading_indicator_initial", contentType = "loading_indicator") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LoadingIndicator(
+                            modifier = Modifier.testTag("home_loading_indicator")
+                        )
+                    }
+                }
+            } else if (isEmptyState) {
                 item(key = "empty_state_item", contentType = "empty_state") {
                     EmptyStateView(
                         isFilteredOrSearching = isFilteredOrSearching,
@@ -291,7 +332,8 @@ fun HomeScreen(
                                     backgroundContent = {
                                         SwipeDeleteBackground(
                                             dismissDirection = dismissState.dismissDirection,
-                                            groupPosition = groupPosition
+                                            groupPosition = groupPosition,
+                                            expanded = isExpanded
                                         )
                                     }
                                 ) {
@@ -329,26 +371,64 @@ fun HomeScreen(
                         }
                     }
                 }
+
+                if (isAppending) {
+                    item(key = "loading_indicator_append", contentType = "loading_indicator") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LoadingIndicator(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("home_append_loading_indicator")
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SwipeDeleteBackground(
     dismissDirection: SwipeToDismissBoxValue,
     groupPosition: GroupPosition,
+    expanded: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val shape = remember(groupPosition) { groupPosition.toCardShape() }
-    val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val isSwiping = dismissDirection != SwipeToDismissBoxValue.Settled
-    val backgroundColor = if (isSwiping) {
-        colorScheme.errorContainer
-    } else {
-        colorScheme.surface.copy(alpha = 0f)
-    }
+    val shape = rememberExpressiveCardShape(
+        groupPosition = groupPosition,
+        expanded = expanded,
+        pressed = isSwiping
+    )
+    val colorScheme = MaterialTheme.colorScheme
+
+    val backgroundColor by animateColorAsState(
+        targetValue = if (isSwiping) {
+            colorScheme.errorContainer
+        } else {
+            colorScheme.surface.copy(alpha = 0f)
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "swipe_delete_bg_color"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isSwiping) 1.0f else 0.6f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "swipe_delete_icon_scale"
+    )
+    val iconAlpha by animateFloatAsState(
+        targetValue = if (isSwiping) 1f else 0f,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "swipe_delete_icon_alpha"
+    )
     val alignment = when (dismissDirection) {
         SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
         else -> Alignment.CenterEnd
@@ -362,17 +442,22 @@ private fun SwipeDeleteBackground(
             .padding(horizontal = 20.dp),
         contentAlignment = alignment
     ) {
-        if (isSwiping) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_glyph_delete),
-                contentDescription = null,
-                tint = colorScheme.onErrorContainer,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        Icon(
+            painter = painterResource(id = R.drawable.ic_glyph_delete),
+            contentDescription = null,
+            tint = colorScheme.onErrorContainer,
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    alpha = iconAlpha
+                }
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchPillBar(
     query: String,
@@ -381,14 +466,62 @@ private fun SearchPillBar(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
     val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
+    val shape = RoundedCornerShape(28.dp)
     val transparentFromScheme = colorScheme.surfaceContainerHigh.copy(alpha = 0f)
+
+    val containerColor by animateColorAsState(
+        targetValue = if (isFocused) {
+            colorScheme.surfaceContainerHighest
+        } else {
+            colorScheme.surfaceContainerHigh
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "search_container_color"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isFocused) 1.5.dp else 0.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "search_border_width"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) {
+            colorScheme.primary
+        } else {
+            colorScheme.primary.copy(alpha = 0f)
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "search_border_color"
+    )
+    val searchIconTint by animateColorAsState(
+        targetValue = if (isFocused) colorScheme.primary else colorScheme.onSurfaceVariant,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "search_icon_tint"
+    )
+    val clearEnterSpec = remember(motionScheme) {
+        fadeIn(animationSpec = motionScheme.fastEffectsSpec()) +
+            scaleIn(animationSpec = motionScheme.fastSpatialSpec())
+    }
+    val clearExitSpec = remember(motionScheme) {
+        fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+            scaleOut(animationSpec = motionScheme.fastSpatialSpec())
+    }
 
     TextField(
         value = query,
         onValueChange = onQueryChange,
+        interactionSource = interactionSource,
         modifier = modifier
             .height(56.dp)
+            .border(
+                width = borderWidth.coerceAtLeast(0.dp),
+                color = borderColor,
+                shape = shape
+            )
             .testTag("search_pill_bar"),
         placeholder = {
             Text(
@@ -403,14 +536,14 @@ private fun SearchPillBar(
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = stringResource(R.string.cd_search_icon),
-                tint = colorScheme.onSurfaceVariant
+                tint = searchIconTint
             )
         },
         trailingIcon = {
             AnimatedVisibility(
                 visible = query.isNotEmpty(),
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut()
+                enter = clearEnterSpec,
+                exit = clearExitSpec
             ) {
                 IconButton(
                     onClick = {
@@ -430,15 +563,15 @@ private fun SearchPillBar(
         singleLine = true,
         maxLines = 1,
         textStyle = MaterialTheme.typography.bodyLarge,
-        shape = RoundedCornerShape(28.dp),
+        shape = shape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         colors = TextFieldDefaults.colors(
             focusedTextColor = colorScheme.onSurface,
             unfocusedTextColor = colorScheme.onSurface,
-            focusedContainerColor = colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = colorScheme.surfaceContainerHigh,
-            disabledContainerColor = colorScheme.surfaceContainerHigh,
+            focusedContainerColor = containerColor,
+            unfocusedContainerColor = containerColor,
+            disabledContainerColor = containerColor,
             focusedIndicatorColor = transparentFromScheme,
             unfocusedIndicatorColor = transparentFromScheme,
             disabledIndicatorColor = transparentFromScheme,
@@ -447,6 +580,7 @@ private fun SearchPillBar(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppFilterChipRow(
     totalCount: Int,
@@ -457,7 +591,11 @@ private fun AppFilterChipRow(
 ) {
     val allLabel = stringResource(R.string.filter_all)
     val colorScheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val transparentContainer = colorScheme.surface.copy(alpha = 0f)
+    val chipSizeSpec = remember(motionScheme) {
+        motionScheme.fastSpatialSpec<IntSize>()
+    }
 
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = transparentContainer,
@@ -467,6 +605,21 @@ private fun AppFilterChipRow(
         selectedLabelColor = colorScheme.onSecondaryContainer,
         selectedLeadingIconColor = colorScheme.onSecondaryContainer
     )
+
+    val chipShapes = FilterChipDefaults.shapes(
+        shape = RoundedCornerShape(10.dp),
+        selectedShape = RoundedCornerShape(20.dp),
+        pressedShape = RoundedCornerShape(14.dp)
+    )
+
+    val checkEnterSpec = remember(motionScheme) {
+        fadeIn(animationSpec = motionScheme.fastEffectsSpec()) +
+            scaleIn(animationSpec = motionScheme.fastSpatialSpec())
+    }
+    val checkExitSpec = remember(motionScheme) {
+        fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+            scaleOut(animationSpec = motionScheme.fastSpatialSpec())
+    }
 
     LazyRow(
         modifier = modifier.testTag("filter_chips_row"),
@@ -478,24 +631,30 @@ private fun AppFilterChipRow(
             FilterChip(
                 selected = isAllSelected,
                 onClick = { onSelectPackage(null) },
+                shapes = chipShapes,
                 label = {
                     Text(
                         text = if (totalCount > 0) "$allLabel ($totalCount)" else allLabel,
-                        style = MaterialTheme.typography.labelLarge
+                        style = if (isAllSelected) {
+                            MaterialTheme.typography.labelLargeEmphasized
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        }
                     )
                 },
-                leadingIcon = if (isAllSelected) {
-                    {
+                leadingIcon = {
+                    AnimatedVisibility(
+                        visible = isAllSelected,
+                        enter = checkEnterSpec,
+                        exit = checkExitSpec
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize)
                         )
                     }
-                } else {
-                    null
                 },
-                shape = RoundedCornerShape(16.dp),
                 colors = chipColors,
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
@@ -506,7 +665,9 @@ private fun AppFilterChipRow(
                     selectedBorderWidth = 0.dp
                 ),
                 modifier = Modifier
-                    .animateContentSize()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 40.dp)
+                    .animateContentSize(animationSpec = chipSizeSpec)
                     .testTag("filter_chip_all")
             )
         }
@@ -519,24 +680,30 @@ private fun AppFilterChipRow(
             FilterChip(
                 selected = isSelected,
                 onClick = { onSelectPackage(appCount.packageName) },
+                shapes = chipShapes,
                 label = {
                     Text(
                         text = "${appCount.appName} (${appCount.count})",
-                        style = MaterialTheme.typography.labelLarge
+                        style = if (isSelected) {
+                            MaterialTheme.typography.labelLargeEmphasized
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        }
                     )
                 },
-                leadingIcon = if (isSelected) {
-                    {
+                leadingIcon = {
+                    AnimatedVisibility(
+                        visible = isSelected,
+                        enter = checkEnterSpec,
+                        exit = checkExitSpec
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize)
                         )
                     }
-                } else {
-                    null
                 },
-                shape = RoundedCornerShape(16.dp),
                 colors = chipColors,
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
@@ -547,13 +714,16 @@ private fun AppFilterChipRow(
                     selectedBorderWidth = 0.dp
                 ),
                 modifier = Modifier
-                    .animateContentSize()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 40.dp)
+                    .animateContentSize(animationSpec = chipSizeSpec)
                     .testTag("filter_chip_${appCount.packageName}")
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DaySectionHeader(
     timestamp: Long,
@@ -581,7 +751,7 @@ private fun DaySectionHeader(
         ) {
             Text(
                 text = headerText,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+                style = MaterialTheme.typography.labelLargeEmphasized,
                 color = MaterialTheme.colorScheme.primary
             )
         }

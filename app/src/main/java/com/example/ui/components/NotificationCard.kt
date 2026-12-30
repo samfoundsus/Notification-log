@@ -1,9 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.db.NotificationEntity
@@ -55,20 +58,81 @@ enum class GroupPosition {
     BOTTOM
 }
 
-fun GroupPosition.toCardShape(): RoundedCornerShape = when (this) {
-    GroupPosition.SINGLE -> RoundedCornerShape(24.dp)
-    GroupPosition.TOP -> RoundedCornerShape(
-        topStart = 24.dp,
-        topEnd = 24.dp,
-        bottomStart = 6.dp,
-        bottomEnd = 6.dp
+data class CardCornerRadii(
+    val topStart: Dp,
+    val topEnd: Dp,
+    val bottomStart: Dp,
+    val bottomEnd: Dp
+)
+
+fun GroupPosition.targetCornerRadii(
+    expanded: Boolean = false,
+    pressed: Boolean = false
+): CardCornerRadii {
+    val outer = when {
+        expanded -> 28.dp
+        pressed -> 18.dp
+        else -> 24.dp
+    }
+    val inner = when {
+        expanded -> 20.dp
+        pressed -> 14.dp
+        else -> 6.dp
+    }
+    return when (this) {
+        GroupPosition.SINGLE -> CardCornerRadii(outer, outer, outer, outer)
+        GroupPosition.TOP -> CardCornerRadii(outer, outer, inner, inner)
+        GroupPosition.MIDDLE -> CardCornerRadii(inner, inner, inner, inner)
+        GroupPosition.BOTTOM -> CardCornerRadii(inner, inner, outer, outer)
+    }
+}
+
+fun GroupPosition.toCardShape(): RoundedCornerShape {
+    val radii = targetCornerRadii()
+    return RoundedCornerShape(
+        topStart = radii.topStart,
+        topEnd = radii.topEnd,
+        bottomStart = radii.bottomStart,
+        bottomEnd = radii.bottomEnd
     )
-    GroupPosition.MIDDLE -> RoundedCornerShape(6.dp)
-    GroupPosition.BOTTOM -> RoundedCornerShape(
-        topStart = 6.dp,
-        topEnd = 6.dp,
-        bottomStart = 24.dp,
-        bottomEnd = 24.dp
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun rememberExpressiveCardShape(
+    groupPosition: GroupPosition,
+    expanded: Boolean = false,
+    pressed: Boolean = false
+): RoundedCornerShape {
+    val cornerSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
+    val target = groupPosition.targetCornerRadii(expanded = expanded, pressed = pressed)
+
+    val topStart by animateDpAsState(
+        targetValue = target.topStart,
+        animationSpec = cornerSpec,
+        label = "card_top_start_corner"
+    )
+    val topEnd by animateDpAsState(
+        targetValue = target.topEnd,
+        animationSpec = cornerSpec,
+        label = "card_top_end_corner"
+    )
+    val bottomStart by animateDpAsState(
+        targetValue = target.bottomStart,
+        animationSpec = cornerSpec,
+        label = "card_bottom_start_corner"
+    )
+    val bottomEnd by animateDpAsState(
+        targetValue = target.bottomEnd,
+        animationSpec = cornerSpec,
+        label = "card_bottom_end_corner"
+    )
+
+    return RoundedCornerShape(
+        topStart = topStart.coerceAtLeast(0.dp),
+        topEnd = topEnd.coerceAtLeast(0.dp),
+        bottomStart = bottomStart.coerceAtLeast(0.dp),
+        bottomEnd = bottomEnd.coerceAtLeast(0.dp)
     )
 }
 
@@ -121,6 +185,7 @@ fun buildNotificationBodyText(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NotificationCard(
     notification: NotificationEntity,
@@ -131,9 +196,15 @@ fun NotificationCard(
     iconProvider: AppIconProvider,
     modifier: Modifier = Modifier
 ) {
-    val shape = remember(groupPosition) { groupPosition.toCardShape() }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+
+    val motionScheme = MaterialTheme.motionScheme
+    val shape = rememberExpressiveCardShape(
+        groupPosition = groupPosition,
+        expanded = expanded,
+        pressed = isPressed
+    )
 
     val justNowLabel = stringResource(R.string.time_just_now)
     val yesterdayLabel = stringResource(R.string.day_yesterday)
@@ -180,7 +251,7 @@ fun NotificationCard(
     }
 
     val colorScheme = MaterialTheme.colorScheme
-    val containerColor = when {
+    val targetContainerColor = when {
         notification.isOutgoing && (expanded || isPressed) -> {
             lerp(colorScheme.secondaryContainer, colorScheme.onSecondaryContainer, 0.08f)
         }
@@ -194,6 +265,11 @@ fun NotificationCard(
             colorScheme.surfaceContainer
         }
     }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "card_container_color"
+    )
 
     val titleColor = if (notification.isOutgoing) {
         colorScheme.onSecondaryContainer
@@ -231,8 +307,13 @@ fun NotificationCard(
 
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
+        animationSpec = motionScheme.fastSpatialSpec(),
         label = "expand_chevron_rotation"
     )
+
+    val expandSizeSpec = remember(motionScheme) {
+        motionScheme.defaultSpatialSpec<IntSize>()
+    }
 
     Surface(
         modifier = modifier
@@ -243,12 +324,7 @@ fun NotificationCard(
                 indication = LocalIndication.current,
                 onClick = onOpenNotification
             )
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
+            .animateContentSize(animationSpec = expandSizeSpec)
             .testTag("notification_card_${notification.id}"),
         shape = shape,
         color = containerColor
@@ -282,8 +358,7 @@ fun NotificationCard(
 
                 Text(
                     text = notification.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = titleColor,
                     maxLines = if (expanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis

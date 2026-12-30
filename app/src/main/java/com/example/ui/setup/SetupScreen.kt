@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -28,13 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.GroupPosition
 import com.example.ui.components.toCardShape
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SetupScreen(
     onOpenNotificationAccessSettings: () -> Unit,
@@ -58,7 +58,7 @@ fun SetupScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.setup_title),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
                         color = colorScheme.onSurface
                     )
                 },
@@ -103,14 +103,13 @@ fun SetupScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.setup_step_1_label),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
                             color = colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = stringResource(R.string.setup_step_1_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -134,7 +133,7 @@ fun SetupScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.setup_step_1_button),
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLargeEmphasized
                             )
                         }
                     }
@@ -155,14 +154,13 @@ fun SetupScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.setup_step_2_label),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
                             color = colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = stringResource(R.string.setup_step_2_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -186,7 +184,7 @@ fun SetupScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.setup_step_2_button),
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLargeEmphasized
                             )
                         }
                     }

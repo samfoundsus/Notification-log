@@ -5,12 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NotificationLogApp() {
     val context = LocalContext.current
@@ -115,6 +117,20 @@ fun NotificationLogApp() {
         themeOption = settingsState.themeOption,
         dynamicColor = settingsState.dynamicColorEnabled
     ) {
+        val motionScheme = MaterialTheme.motionScheme
+        val enterSpatialSpec = remember(motionScheme) {
+            motionScheme.defaultSpatialSpec<IntOffset>()
+        }
+        val exitSpatialSpec = remember(motionScheme) {
+            motionScheme.fastSpatialSpec<IntOffset>()
+        }
+        val enterEffectsSpec = remember(motionScheme) {
+            motionScheme.defaultEffectsSpec<Float>()
+        }
+        val exitEffectsSpec = remember(motionScheme) {
+            motionScheme.fastEffectsSpec<Float>()
+        }
+
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.surface
@@ -135,31 +151,31 @@ fun NotificationLogApp() {
                     navController = navController,
                     startDestination = Routes.HOME,
                     enterTransition = {
-                        fadeIn(animationSpec = tween(220)) +
+                        fadeIn(animationSpec = enterEffectsSpec) +
                             slideInHorizontally(
                                 initialOffsetX = { fullWidth -> fullWidth / 8 },
-                                animationSpec = tween(220)
+                                animationSpec = enterSpatialSpec
                             )
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = tween(180)) +
+                        fadeOut(animationSpec = exitEffectsSpec) +
                             slideOutHorizontally(
                                 targetOffsetX = { fullWidth -> -fullWidth / 12 },
-                                animationSpec = tween(180)
+                                animationSpec = exitSpatialSpec
                             )
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(220)) +
+                        fadeIn(animationSpec = enterEffectsSpec) +
                             slideInHorizontally(
                                 initialOffsetX = { fullWidth -> -fullWidth / 12 },
-                                animationSpec = tween(220)
+                                animationSpec = enterSpatialSpec
                             )
                     },
                     popExitTransition = {
-                        fadeOut(animationSpec = tween(180)) +
+                        fadeOut(animationSpec = exitEffectsSpec) +
                             slideOutHorizontally(
                                 targetOffsetX = { fullWidth -> fullWidth / 8 },
-                                animationSpec = tween(180)
+                                animationSpec = exitSpatialSpec
                             )
                     }
                 ) {
