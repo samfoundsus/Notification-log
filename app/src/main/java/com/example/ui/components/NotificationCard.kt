@@ -1,9 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -70,13 +77,13 @@ fun GroupPosition.targetCornerRadii(
     pressed: Boolean = false
 ): CardCornerRadii {
     val outer = when {
+        pressed -> 16.dp
         expanded -> 28.dp
-        pressed -> 18.dp
         else -> 24.dp
     }
     val inner = when {
-        expanded -> 20.dp
-        pressed -> 14.dp
+        pressed -> 12.dp
+        expanded -> 18.dp
         else -> 6.dp
     }
     return when (this) {
@@ -156,7 +163,7 @@ fun buildNotificationBodyText(
         trimmedText.startsWith(colonPrefix, ignoreCase = true) -> {
             val remainder = trimmedText.substring(colonPrefix.length).trimStart()
             buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = boldColor)) {
                     append(cleanSender)
                     append(": ")
                 }
@@ -166,7 +173,7 @@ fun buildNotificationBodyText(
         trimmedText.startsWith(spacedColonPrefix, ignoreCase = true) -> {
             val remainder = trimmedText.substring(spacedColonPrefix.length).trimStart()
             buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = boldColor)) {
                     append(cleanSender)
                     append(": ")
                 }
@@ -175,7 +182,7 @@ fun buildNotificationBodyText(
         }
         else -> {
             buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = boldColor)) {
                     append(cleanSender)
                     append(": ")
                 }
@@ -198,6 +205,13 @@ fun NotificationCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val expandInteractionSource = remember { MutableInteractionSource() }
+    val expandShape = rememberExpressivePressShape(
+        interactionSource = expandInteractionSource,
+        defaultCorner = 24.dp,
+        pressedCorner = 12.dp
+    )
+    val haptic = LocalHapticFeedback.current
 
     val motionScheme = MaterialTheme.motionScheme
     val shape = rememberExpressiveCardShape(
@@ -278,13 +292,13 @@ fun NotificationCard(
     }
 
     val bodyColor = if (notification.isOutgoing) {
-        colorScheme.onSecondaryContainer.copy(alpha = 0.88f)
+        colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
     } else {
         colorScheme.onSurfaceVariant
     }
 
     val metaColor = if (notification.isOutgoing) {
-        colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+        colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
     } else {
         colorScheme.onSurfaceVariant
     }
@@ -314,6 +328,14 @@ fun NotificationCard(
     val expandSizeSpec = remember(motionScheme) {
         motionScheme.defaultSpatialSpec<IntSize>()
     }
+    val expandVisibilityEnter = remember(motionScheme) {
+        fadeIn(animationSpec = motionScheme.fastEffectsSpec()) +
+            expandVertically(animationSpec = motionScheme.defaultSpatialSpec())
+    }
+    val expandVisibilityExit = remember(motionScheme) {
+        fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+            shrinkVertically(animationSpec = motionScheme.fastSpatialSpec())
+    }
 
     Surface(
         modifier = modifier
@@ -332,7 +354,7 @@ fun NotificationCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.Top
         ) {
             AppIconMonogram(
@@ -358,7 +380,7 @@ fun NotificationCard(
 
                 Text(
                     text = notification.title,
-                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    style = MaterialTheme.typography.titleMedium,
                     color = titleColor,
                     maxLines = if (expanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis
@@ -374,39 +396,47 @@ fun NotificationCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (expanded) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(
-                        color = colorScheme.outlineVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = exactDateTime,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = metaColor
-                    )
-                    if (removalStatusLine != null) {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVisibilityEnter,
+                    exit = expandVisibilityExit
+                ) {
+                    Column {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = exactDateTime,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = metaColor
+                        )
+                        if (removalStatusLine != null) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = removalStatusLine,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = metaColor,
+                                modifier = Modifier.testTag("removal_status_${notification.id}")
+                            )
+                        }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = removalStatusLine,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = metaColor,
-                            modifier = Modifier.testTag("removal_status_${notification.id}")
+                            text = notification.packageName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = metaColor
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = notification.packageName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = metaColor
-                    )
                 }
             }
 
             IconButton(
-                onClick = onToggleExpand,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleExpand()
+                },
+                interactionSource = expandInteractionSource,
                 modifier = Modifier
-                    .size(48.dp)
+                    .clip(expandShape)
                     .testTag("expand_button_${notification.id}")
             ) {
                 Icon(

@@ -44,8 +44,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -72,14 +71,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,11 +93,16 @@ import com.example.data.dao.AppCount
 import com.example.data.db.NotificationEntity
 import com.example.service.NotificationCaptureService
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.ExpressiveLoadingIndicator
 import com.example.ui.components.GroupPosition
 import com.example.ui.components.NotificationCard
+import com.example.ui.components.openExternalUrl
 import com.example.ui.components.rememberExpressiveCardShape
+import com.example.ui.components.rememberExpressivePressShape
 import com.example.util.AppIconProvider
 import com.example.util.TimeFormatUtil
+import com.example.util.UpdateCheckResult
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 @OptIn(
@@ -107,11 +114,14 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     viewModel: HomeViewModel,
     iconProvider: AppIconProvider,
+    updateAvailableEvents: Flow<UpdateCheckResult.UpdateAvailable>,
     onNavigateToSettings: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedPackage by viewModel.selectedPackage.collectAsStateWithLifecycle()
@@ -125,6 +135,8 @@ fun HomeScreen(
     val deletedMessage = stringResource(R.string.snackbar_notification_deleted)
     val undoLabel = stringResource(R.string.snackbar_undo)
     val appNotAvailableMessage = stringResource(R.string.snackbar_app_not_available)
+    val updateAvailableMessage = stringResource(R.string.snackbar_update_available)
+    val updateActionLabel = stringResource(R.string.snackbar_update_action)
 
     LaunchedEffect(viewModel, deletedMessage, undoLabel) {
         viewModel.deletedSnackbarEvents.collect {
@@ -135,14 +147,38 @@ fun HomeScreen(
                 duration = SnackbarDuration.Short
             )
             when (result) {
-                SnackbarResult.ActionPerformed -> viewModel.undoLastDelete()
+                SnackbarResult.ActionPerformed -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.undoLastDelete()
+                }
                 SnackbarResult.Dismissed -> viewModel.clearPendingDeleted()
+            }
+        }
+    }
+
+    LaunchedEffect(updateAvailableEvents, updateAvailableMessage, updateActionLabel) {
+        updateAvailableEvents.collect { update ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = updateAvailableMessage,
+                actionLabel = updateActionLabel,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                openExternalUrl(context, update.downloadUrl)
             }
         }
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         rememberTopAppBarState()
+    )
+
+    val settingsInteractionSource = remember { MutableInteractionSource() }
+    val settingsButtonShape = rememberExpressivePressShape(
+        interactionSource = settingsInteractionSource,
+        defaultCorner = 24.dp,
+        pressedCorner = 12.dp
     )
 
     val isInitialLoading by remember(lazyPagingItems) {
@@ -171,6 +207,10 @@ fun HomeScreen(
         }
     }
 
+    val motionScheme = MaterialTheme.motionScheme
+    val itemFadeSpec = remember(motionScheme) { motionScheme.fastEffectsSpec<Float>() }
+    val itemPlacementSpec = remember(motionScheme) { motionScheme.defaultSpatialSpec<IntOffset>() }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -181,18 +221,24 @@ fun HomeScreen(
             SnackbarHost(hostState = snackbarHostState)
         },
         topBar = {
-            LargeTopAppBar(
+            LargeFlexibleTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                        style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 },
                 actions = {
                     IconButton(
-                        onClick = onNavigateToSettings,
-                        modifier = Modifier.testTag("settings_button")
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigateToSettings()
+                        },
+                        interactionSource = settingsInteractionSource,
+                        modifier = Modifier
+                            .clip(settingsButtonShape)
+                            .testTag("settings_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
@@ -201,7 +247,7 @@ fun HomeScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.largeTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
@@ -238,7 +284,7 @@ fun HomeScreen(
                         onSelectPackage = viewModel::onSelectPackage,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 8.dp)
+                            .padding(top = 4.dp, bottom = 12.dp)
                     )
                 }
             }
@@ -251,7 +297,8 @@ fun HomeScreen(
                             .padding(vertical = 64.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        LoadingIndicator(
+                        ExpressiveLoadingIndicator(
+                            size = 44.dp,
                             modifier = Modifier.testTag("home_loading_indicator")
                         )
                     }
@@ -260,6 +307,17 @@ fun HomeScreen(
                 item(key = "empty_state_item", contentType = "empty_state") {
                     EmptyStateView(
                         isFilteredOrSearching = isFilteredOrSearching,
+                        onActionClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (isFilteredOrSearching) {
+                                viewModel.clearSearch()
+                                if (selectedPackage != null) {
+                                    viewModel.onSelectPackage(selectedPackage)
+                                }
+                            } else {
+                                onOpenNotificationAccessSettings()
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -312,6 +370,7 @@ fun HomeScreen(
                                         targetValue == SwipeToDismissBoxValue.StartToEnd ||
                                         targetValue == SwipeToDismissBoxValue.EndToStart
                                     ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         viewModel.deleteNotification(notification)
                                         true
                                     } else {
@@ -323,6 +382,11 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = itemFadeSpec,
+                                        placementSpec = itemPlacementSpec,
+                                        fadeOutSpec = itemFadeSpec
+                                    )
                                     .padding(horizontal = 16.dp)
                             ) {
                                 SwipeToDismissBox(
@@ -364,7 +428,7 @@ fun HomeScreen(
 
                                 Spacer(
                                     modifier = Modifier.height(
-                                        if (isLastInGroup) 8.dp else 2.dp
+                                        if (isLastInGroup) 16.dp else 4.dp
                                     )
                                 )
                             }
@@ -380,10 +444,9 @@ fun HomeScreen(
                                 .padding(vertical = 16.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            LoadingIndicator(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .testTag("home_append_loading_indicator")
+                            ExpressiveLoadingIndicator(
+                                size = 32.dp,
+                                modifier = Modifier.testTag("home_append_loading_indicator")
                             )
                         }
                     }
@@ -468,6 +531,12 @@ private fun SearchPillBar(
     val focusManager = LocalFocusManager.current
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val clearInteractionSource = remember { MutableInteractionSource() }
+    val clearShape = rememberExpressivePressShape(
+        interactionSource = clearInteractionSource,
+        defaultCorner = 24.dp,
+        pressedCorner = 12.dp
+    )
 
     val colorScheme = MaterialTheme.colorScheme
     val motionScheme = MaterialTheme.motionScheme
@@ -516,7 +585,7 @@ private fun SearchPillBar(
         onValueChange = onQueryChange,
         interactionSource = interactionSource,
         modifier = modifier
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .border(
                 width = borderWidth.coerceAtLeast(0.dp),
                 color = borderColor,
@@ -536,7 +605,8 @@ private fun SearchPillBar(
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = stringResource(R.string.cd_search_icon),
-                tint = searchIconTint
+                tint = searchIconTint,
+                modifier = Modifier.size(20.dp)
             )
         },
         trailingIcon = {
@@ -550,12 +620,16 @@ private fun SearchPillBar(
                         onClear()
                         focusManager.clearFocus()
                     },
-                    modifier = Modifier.testTag("clear_search_button")
+                    interactionSource = clearInteractionSource,
+                    modifier = Modifier
+                        .clip(clearShape)
+                        .testTag("clear_search_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.cd_clear_search),
-                        tint = colorScheme.onSurfaceVariant
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -592,23 +666,26 @@ private fun AppFilterChipRow(
     val allLabel = stringResource(R.string.filter_all)
     val colorScheme = MaterialTheme.colorScheme
     val motionScheme = MaterialTheme.motionScheme
+    val haptic = LocalHapticFeedback.current
     val transparentContainer = colorScheme.surface.copy(alpha = 0f)
     val chipSizeSpec = remember(motionScheme) {
         motionScheme.fastSpatialSpec<IntSize>()
     }
+    val itemFadeSpec = remember(motionScheme) { motionScheme.fastEffectsSpec<Float>() }
+    val itemPlacementSpec = remember(motionScheme) { motionScheme.defaultSpatialSpec<IntOffset>() }
 
     val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = transparentContainer,
+        containerColor = colorScheme.surfaceContainer,
         labelColor = colorScheme.onSurfaceVariant,
         iconColor = colorScheme.onSurfaceVariant,
-        selectedContainerColor = colorScheme.secondaryContainer,
-        selectedLabelColor = colorScheme.onSecondaryContainer,
-        selectedLeadingIconColor = colorScheme.onSecondaryContainer
+        selectedContainerColor = colorScheme.primary,
+        selectedLabelColor = colorScheme.onPrimary,
+        selectedLeadingIconColor = colorScheme.onPrimary
     )
 
     val chipShapes = FilterChipDefaults.shapes(
         shape = RoundedCornerShape(10.dp),
-        selectedShape = RoundedCornerShape(20.dp),
+        selectedShape = RoundedCornerShape(18.dp),
         pressedShape = RoundedCornerShape(14.dp)
     )
 
@@ -630,16 +707,15 @@ private fun AppFilterChipRow(
             val isAllSelected = selectedPackage == null
             FilterChip(
                 selected = isAllSelected,
-                onClick = { onSelectPackage(null) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectPackage(null)
+                },
                 shapes = chipShapes,
                 label = {
                     Text(
                         text = if (totalCount > 0) "$allLabel ($totalCount)" else allLabel,
-                        style = if (isAllSelected) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        }
+                        style = MaterialTheme.typography.labelLarge
                     )
                 },
                 leadingIcon = {
@@ -651,7 +727,7 @@ private fun AppFilterChipRow(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 },
@@ -666,7 +742,7 @@ private fun AppFilterChipRow(
                 ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 32.dp)
                     .animateContentSize(animationSpec = chipSizeSpec)
                     .testTag("filter_chip_all")
             )
@@ -679,16 +755,15 @@ private fun AppFilterChipRow(
             val isSelected = selectedPackage == appCount.packageName
             FilterChip(
                 selected = isSelected,
-                onClick = { onSelectPackage(appCount.packageName) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectPackage(appCount.packageName)
+                },
                 shapes = chipShapes,
                 label = {
                     Text(
                         text = "${appCount.appName} (${appCount.count})",
-                        style = if (isSelected) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        }
+                        style = MaterialTheme.typography.labelLarge
                     )
                 },
                 leadingIcon = {
@@ -700,7 +775,7 @@ private fun AppFilterChipRow(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 },
@@ -714,8 +789,13 @@ private fun AppFilterChipRow(
                     selectedBorderWidth = 0.dp
                 ),
                 modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = itemFadeSpec,
+                        placementSpec = itemPlacementSpec,
+                        fadeOutSpec = itemFadeSpec
+                    )
                     .minimumInteractiveComponentSize()
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 32.dp)
                     .animateContentSize(animationSpec = chipSizeSpec)
                     .testTag("filter_chip_${appCount.packageName}")
             )
@@ -723,7 +803,6 @@ private fun AppFilterChipRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DaySectionHeader(
     timestamp: Long,
@@ -746,12 +825,12 @@ private fun DaySectionHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Text(
                 text = headerText,
-                style = MaterialTheme.typography.labelLargeEmphasized,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
         }

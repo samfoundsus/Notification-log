@@ -7,8 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -93,6 +92,10 @@ fun NotificationLogApp() {
         factory = SettingsViewModel.Factory(appContext, settingsRepository, notificationRepository)
     )
 
+    LaunchedEffect(settingsViewModel) {
+        settingsViewModel.autoCheckForUpdatesIfNeeded()
+    }
+
     val settingsState by settingsViewModel.settingsState.collectAsStateWithLifecycle()
 
     var hasNotificationAccess by remember {
@@ -115,14 +118,15 @@ fun NotificationLogApp() {
 
     NotificationLogTheme(
         themeOption = settingsState.themeOption,
-        dynamicColor = settingsState.dynamicColorEnabled
+        dynamicColor = settingsState.dynamicColorEnabled,
+        contrastOption = settingsState.contrastOption
     ) {
         val motionScheme = MaterialTheme.motionScheme
         val enterSpatialSpec = remember(motionScheme) {
-            motionScheme.defaultSpatialSpec<IntOffset>()
+            motionScheme.defaultSpatialSpec<Float>()
         }
         val exitSpatialSpec = remember(motionScheme) {
-            motionScheme.fastSpatialSpec<IntOffset>()
+            motionScheme.fastSpatialSpec<Float>()
         }
         val enterEffectsSpec = remember(motionScheme) {
             motionScheme.defaultEffectsSpec<Float>()
@@ -152,29 +156,29 @@ fun NotificationLogApp() {
                     startDestination = Routes.HOME,
                     enterTransition = {
                         fadeIn(animationSpec = enterEffectsSpec) +
-                            slideInHorizontally(
-                                initialOffsetX = { fullWidth -> fullWidth / 8 },
+                            scaleIn(
+                                initialScale = 0.94f,
                                 animationSpec = enterSpatialSpec
                             )
                     },
                     exitTransition = {
                         fadeOut(animationSpec = exitEffectsSpec) +
-                            slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> -fullWidth / 12 },
+                            scaleOut(
+                                targetScale = 0.97f,
                                 animationSpec = exitSpatialSpec
                             )
                     },
                     popEnterTransition = {
                         fadeIn(animationSpec = enterEffectsSpec) +
-                            slideInHorizontally(
-                                initialOffsetX = { fullWidth -> -fullWidth / 12 },
+                            scaleIn(
+                                initialScale = 0.94f,
                                 animationSpec = enterSpatialSpec
                             )
                     },
                     popExitTransition = {
                         fadeOut(animationSpec = exitEffectsSpec) +
-                            slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> fullWidth / 8 },
+                            scaleOut(
+                                targetScale = 0.97f,
                                 animationSpec = exitSpatialSpec
                             )
                     }
@@ -183,10 +187,14 @@ fun NotificationLogApp() {
                         HomeScreen(
                             viewModel = homeViewModel,
                             iconProvider = iconProvider,
+                            updateAvailableEvents = settingsViewModel.updateAvailableEvents,
                             onNavigateToSettings = {
                                 navController.navigate(Routes.SETTINGS) {
                                     launchSingleTop = true
                                 }
+                            },
+                            onOpenNotificationAccessSettings = {
+                                NotificationAccessUtil.openNotificationListenerSettings(context)
                             }
                         )
                     }

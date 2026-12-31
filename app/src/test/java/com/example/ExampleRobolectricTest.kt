@@ -15,6 +15,8 @@ import com.example.data.db.NotificationEntity
 import com.example.service.NotificationCaptureService
 import com.example.ui.components.buildNotificationBodyText
 import com.example.ui.theme.darkenScheme
+import com.example.util.UpdateCheckResult
+import com.example.util.UpdateChecker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -252,12 +254,35 @@ class ExampleRobolectricTest {
         val baseDark = darkColorScheme()
         val darkenedDark = darkenScheme(baseDark, isDark = true)
         assertTrue(darkenedDark.surface.luminance() < baseDark.surface.luminance())
-        assertEquals(baseDark.onSurface, darkenedDark.onSurface)
-        assertEquals(baseDark.outline, darkenedDark.outline)
+        assertTrue(darkenedDark.surfaceContainer.luminance() > darkenedDark.surface.luminance())
 
         val baseLight = lightColorScheme()
         val darkenedLight = darkenScheme(baseLight, isDark = false)
-        assertTrue(darkenedLight.surface.luminance() < baseLight.surface.luminance())
-        assertEquals(baseLight.onSurface, darkenedLight.onSurface)
+        assertTrue(darkenedLight.surfaceContainer.luminance() < baseLight.surfaceContainer.luminance())
+    }
+
+    @Test
+    fun updateCheckerParsesReleaseJsonAndHandlesErrors() {
+        val newerJson = """
+            {
+              "tag_name": "v1.4.0",
+              "assets": [
+                {"name": "notes.txt", "browser_download_url": "https://example.com/notes.txt"},
+                {"name": "app-1.4.0.apk", "browser_download_url": "https://example.com/app-1.4.0.apk"}
+              ]
+            }
+        """.trimIndent()
+        val available = UpdateChecker.parseReleaseJson(newerJson, "1.3.9")
+        assertEquals(
+            UpdateCheckResult.UpdateAvailable("1.4.0", "https://example.com/app-1.4.0.apk"),
+            available
+        )
+
+        val sameVersion = UpdateChecker.parseReleaseJson(newerJson, "1.4.0")
+        assertEquals(UpdateCheckResult.UpToDate, sameVersion)
+
+        val noApkJson = """{"tag_name": "v2.0.0", "assets": []}"""
+        assertEquals(UpdateCheckResult.Failed, UpdateChecker.parseReleaseJson(noApkJson, "1.0.0"))
+        assertEquals(UpdateCheckResult.Failed, UpdateChecker.parseReleaseJson("not-json", "1.0.0"))
     }
 }

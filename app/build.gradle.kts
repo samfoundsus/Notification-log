@@ -10,14 +10,25 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) }
+
+  fun readConfigValue(name: String): String? =
+    providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }
+      ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+
+  val appVersionName = providers.gradleProperty("appVersionName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0"
+  val appVersionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 1
+  val githubRepo = providers.gradleProperty("githubRepo").orNull?.trim().orEmpty()
+  val escapedGithubRepo = githubRepo.replace("\\", "\\\\").replace("\"", "\\\"")
 
   defaultConfig {
     applicationId = "com.aistudio.notificationlog.pxlnlg"
     minSdk = 26
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = appVersionCode
+    versionName = appVersionName
+
+    buildConfigField("String", "GITHUB_REPO", "\"$escapedGithubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -39,17 +50,18 @@ android {
       keyPassword = "android"
     }
     create("stable") {
-      val releaseKeystore = file("release.keystore")
-      val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
-      val alias = System.getenv("KEY_ALIAS")
-      val keyPass = System.getenv("KEY_PASSWORD")
+      val keystorePath = readConfigValue("KEYSTORE_PATH")
+      val keystorePassword = readConfigValue("KEYSTORE_PASSWORD")
+      val alias = readConfigValue("KEY_ALIAS")
+      val keyPass = readConfigValue("KEY_PASSWORD")
+      val candidateFile = if (keystorePath != null) file(keystorePath) else file("release.keystore")
       if (
-        releaseKeystore.exists() &&
+        candidateFile.exists() &&
         !keystorePassword.isNullOrEmpty() &&
         !alias.isNullOrEmpty() &&
         !keyPass.isNullOrEmpty()
       ) {
-        storeFile = releaseKeystore
+        storeFile = candidateFile
         storePassword = keystorePassword
         keyAlias = alias
         keyPassword = keyPass
@@ -62,14 +74,17 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
+      ndk {
+        abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       val stableSigning = signingConfigs.getByName("stable")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig =
         when {
-          !System.getenv("KEYSTORE_PATH").isNullOrEmpty() -> signingConfigs.getByName("release")
           stableSigning.storeFile?.exists() == true -> stableSigning
+          !System.getenv("KEYSTORE_PATH").isNullOrEmpty() -> signingConfigs.getByName("release")
           else -> signingConfigs.getByName("debug")
         }
     }
@@ -130,6 +145,7 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
+  implementation(libs.androidx.compose.ui.text.google.fonts)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)

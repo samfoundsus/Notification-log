@@ -63,15 +63,9 @@ app/src/main/java/.../
 2. Let Gradle sync.
 3. Connect your phone with USB debugging on and press Run, or use **Build > Build APK(s)**.
 
-### With GitHub Actions (no computer needed)
+### Automatic releases
 
-The workflow in `.github/workflows/build.yml` builds on every push to `main`:
-
-1. Pushing to `main` starts the build (a few minutes).
-2. It produces a signed release APK and publishes it to a GitHub Release called "Latest build".
-3. Download the APK from the Releases page on your phone and install it.
-
-The build signs every version with the same key stored in `app/debug.keystore`, so new versions install over the old one and your saved notifications are kept. That key is a throwaway debug-style key, but keep the repository private anyway.
+Every push to `main` (except Markdown-only changes) publishes a new signed GitHub Release with the APK attached. The version bumps automatically from the latest semantic release tag (or you can trigger a `patch`, `minor`, or `major` bump manually from the Actions tab). Add `[skip ci]` to a commit message to skip publishing a release.
 
 ## Known limits
 

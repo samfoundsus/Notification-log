@@ -14,9 +14,16 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteStatement
 import com.example.data.db.AppDatabase
 import com.example.data.db.NotificationEntity
+import com.example.data.repository.ContrastOption
 import com.example.service.NotificationCaptureService
 import com.example.ui.components.buildNotificationBodyText
+import com.example.ui.theme.FallbackDarkColorScheme
+import com.example.ui.theme.FallbackLightColorScheme
+import com.example.ui.theme.applyContrast
+import com.example.ui.theme.contrastRatio
 import com.example.ui.theme.darkenScheme
+import com.example.util.UpdateCheckResult
+import com.example.util.UpdateChecker
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,31 +46,11 @@ class ExampleUnitTest {
                 it.contains("ADD COLUMN notificationKey TEXT NOT NULL DEFAULT ''")
             }
         )
-        assertTrue(
-            executedStatements.any {
-                it.contains("ADD COLUMN sender TEXT")
-            }
-        )
-        assertTrue(
-            executedStatements.any {
-                it.contains("ADD COLUMN isOutgoing INTEGER NOT NULL DEFAULT 0")
-            }
-        )
-        assertTrue(
-            executedStatements.any {
-                it.contains("ADD COLUMN isGroup INTEGER NOT NULL DEFAULT 0")
-            }
-        )
-        assertTrue(
-            executedStatements.any {
-                it.contains("ADD COLUMN removedAt INTEGER")
-            }
-        )
-        assertTrue(
-            executedStatements.any {
-                it.contains("ADD COLUMN removalReason TEXT")
-            }
-        )
+        assertTrue(executedStatements.any { it.contains("ADD COLUMN sender TEXT") })
+        assertTrue(executedStatements.any { it.contains("ADD COLUMN isOutgoing INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedStatements.any { it.contains("ADD COLUMN isGroup INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedStatements.any { it.contains("ADD COLUMN removedAt INTEGER") })
+        assertTrue(executedStatements.any { it.contains("ADD COLUMN removalReason TEXT") })
         assertTrue(
             executedStatements.any {
                 it.contains(
@@ -118,6 +105,77 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun fallbackSchemesMeetContrastRequirementsAtAllLevels() {
+        val pairs = listOf(
+            FallbackLightColorScheme to false,
+            FallbackDarkColorScheme to true
+        )
+
+        for ((base, isDark) in pairs) {
+            val defaultScheme = applyContrast(base, ContrastOption.DEFAULT, isDark)
+            val mediumScheme = applyContrast(base, ContrastOption.MEDIUM, isDark)
+            val highScheme = applyContrast(base, ContrastOption.HIGH, isDark)
+
+            for ((option, scheme) in listOf(
+                ContrastOption.DEFAULT to defaultScheme,
+                ContrastOption.MEDIUM to mediumScheme,
+                ContrastOption.HIGH to highScheme
+            )) {
+                val label = "${if (isDark) "Dark" else "Light"} $option"
+                // Text >= 4.5:1
+                assertTrue("$label onSurface/surface", contrastRatio(scheme.onSurface, scheme.surface) >= 4.5f)
+                assertTrue("$label onSurface/container", contrastRatio(scheme.onSurface, scheme.surfaceContainer) >= 4.5f)
+                assertTrue("$label onSurface/containerHigh", contrastRatio(scheme.onSurface, scheme.surfaceContainerHigh) >= 4.5f)
+                assertTrue("$label onSurfaceVariant/surface", contrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 4.5f)
+                assertTrue("$label onSurfaceVariant/container", contrastRatio(scheme.onSurfaceVariant, scheme.surfaceContainer) >= 4.5f)
+                assertTrue("$label primary/surface", contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
+                assertTrue("$label onPrimary/primary", contrastRatio(scheme.onPrimary, scheme.primary) >= 4.5f)
+                assertTrue("$label onPrimaryContainer/primaryContainer", contrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 4.5f)
+                assertTrue("$label onSecondaryContainer/secondaryContainer", contrastRatio(scheme.onSecondaryContainer, scheme.secondaryContainer) >= 4.5f)
+                assertTrue("$label onErrorContainer/errorContainer", contrastRatio(scheme.onErrorContainer, scheme.errorContainer) >= 4.5f)
+                // Icons & outlines >= 3.0:1
+                assertTrue("$label outline/surface", contrastRatio(scheme.outline, scheme.surface) >= 3.0f)
+                assertTrue("$label outline/container", contrastRatio(scheme.outline, scheme.surfaceContainer) >= 3.0f)
+            }
+
+            // Medium and High monotonically raise text, outline, and container separation
+            assertTrue(
+                contrastRatio(mediumScheme.onSurface, mediumScheme.surfaceContainer) >=
+                    contrastRatio(defaultScheme.onSurface, defaultScheme.surfaceContainer)
+            )
+            assertTrue(
+                contrastRatio(highScheme.onSurface, highScheme.surfaceContainer) >=
+                    contrastRatio(mediumScheme.onSurface, mediumScheme.surfaceContainer)
+            )
+            assertTrue(
+                contrastRatio(mediumScheme.outline, mediumScheme.surfaceContainer) >=
+                    contrastRatio(defaultScheme.outline, defaultScheme.surfaceContainer)
+            )
+            assertTrue(
+                contrastRatio(highScheme.outline, highScheme.surfaceContainer) >=
+                    contrastRatio(mediumScheme.outline, mediumScheme.surfaceContainer)
+            )
+            assertTrue(
+                contrastRatio(mediumScheme.surfaceContainer, mediumScheme.surface) >
+                    contrastRatio(defaultScheme.surfaceContainer, defaultScheme.surface)
+            )
+            assertTrue(
+                contrastRatio(highScheme.surfaceContainer, highScheme.surface) >
+                    contrastRatio(mediumScheme.surfaceContainer, mediumScheme.surface)
+            )
+        }
+    }
+
+    @Test
+    fun updateCheckerComparesSemVerCorrectly() {
+        assertTrue(UpdateChecker.isNewerVersion("1.2.3", "1.2.2"))
+        assertTrue(UpdateChecker.isNewerVersion("v2.0.0", "1.9.9"))
+        assertFalse(UpdateChecker.isNewerVersion("1.2.3", "1.2.3"))
+        assertFalse(UpdateChecker.isNewerVersion("1.2.2", "1.2.3"))
+        assertNull(UpdateChecker.parseSemVer("latest"))
+    }
+
+    @Test
     fun removalReasonMappingAndThemeDarkenSchemeWorkCorrectly() {
         assertEquals(
             "Opened",
@@ -151,16 +209,14 @@ class ExampleUnitTest {
         val baseDark = darkColorScheme()
         val darkenedDark = darkenScheme(baseDark, isDark = true)
         assertTrue(darkenedDark.surface.luminance() < baseDark.surface.luminance())
-        assertTrue(darkenedDark.surfaceContainer.luminance() < baseDark.surfaceContainer.luminance())
-        assertTrue(darkenedDark.secondaryContainer.luminance() < baseDark.secondaryContainer.luminance())
-        assertEquals(baseDark.onSurface, darkenedDark.onSurface)
-        assertEquals(baseDark.outline, darkenedDark.outline)
+        assertTrue(contrastRatio(darkenedDark.onSurface, darkenedDark.surface) >= 4.5f)
+        assertTrue(contrastRatio(darkenedDark.outline, darkenedDark.surfaceContainer) >= 3.0f)
 
         val baseLight = lightColorScheme()
         val darkenedLight = darkenScheme(baseLight, isDark = false)
-        assertTrue(darkenedLight.surface.luminance() < baseLight.surface.luminance())
         assertTrue(darkenedLight.surfaceContainer.luminance() < baseLight.surfaceContainer.luminance())
-        assertEquals(baseLight.onSurface, darkenedLight.onSurface)
+        assertTrue(contrastRatio(darkenedLight.onSurface, darkenedLight.surface) >= 4.5f)
+        assertTrue(contrastRatio(darkenedLight.outline, darkenedLight.surfaceContainer) >= 3.0f)
     }
 
     private class FakeSupportSQLiteDatabase(
@@ -169,11 +225,9 @@ class ExampleUnitTest {
         override fun execSQL(sql: String) {
             executedStatements.add(sql)
         }
-
         override fun execSQL(sql: String, bindArgs: Array<out Any?>) {
             executedStatements.add(sql)
         }
-
         override fun compileStatement(sql: String): SupportSQLiteStatement =
             throw UnsupportedOperationException()
         override fun beginTransaction() {}

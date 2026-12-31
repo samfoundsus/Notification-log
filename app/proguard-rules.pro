@@ -27,3 +27,12 @@
 # Paging 3 & Coroutines rules
 -dontwarn androidx.paging.**
 -dontwarn kotlinx.coroutines.**
+
+# Update checker & org.json
+-keep class com.example.util.UpdateChecker { *; }
+-keep class com.example.util.UpdateCheckResult { *; }
+-keep class com.example.util.UpdateCheckResult$* { *; }
+
+# Keep Google Fonts provider metadata classes
+-keep class androidx.compose.ui.text.googlefonts.** { *; }
+-keep class androidx.core.provider.** { *; }
